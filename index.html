@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>写一写 认一认</title>
+<meta name="description" content="给小朋友的识字工具：读书遇到不认识的字，照着写下来，就能听到这个字的读音、意思和小故事。">
+<meta name="theme-color" content="#1d5a45">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="写一写">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Noto+Sans+SC:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top">
+  <h1>写一写 · 认一认</h1>
+  <nav role="tablist" id="nav">
+    <button role="tab" data-v="write" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/></svg><span>写字</span></button>
+    <button role="tab" data-v="box" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M3 9h18v11H3z"/><path d="M3 9l3-5h12l3 5M10 13h4"/></svg><span>字宝箱</span></button>
+    <button role="tab" data-v="game" aria-selected="false"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21.1l1.4-7L2 9.3l7-.8z"/></svg><span>玩游戏</span></button>
+    <button role="tab" data-v="parent" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span>给家长</span></button>
+  </nav>
+</header>
+
+<main>
+  <section class="view" id="v-write">
+    <div class="write">
+      <div class="boardcol">
+        <div class="boardwrap">
+          <canvas id="board" aria-label="写字的小黑板"></canvas>
+          <div class="tools">
+            <button id="undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>擦一笔</button>
+            <button id="clear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 20h16M7 16l9-12 4 3-9 12H7z"/></svg>全擦掉</button>
+          </div>
+        </div>
+      </div>
+      <div class="side">
+        <div class="ask"><button class="speak" id="askSay" aria-label="听一听"></button><span id="askText">在黑板上写字吧！</span></div>
+        <div id="cands"></div>
+      </div>
+    </div>
+  </section>
+  <section class="view" id="v-box" hidden></section>
+  <section class="view narrow" id="v-game" hidden></section>
+  <section class="view narrow" id="v-parent" hidden></section>
+</main>
+
+<div id="sheet" class="overlay" hidden></div>
+<div id="tracer" class="overlay" hidden></div>
+<noscript><p style="padding:20px">这个网页需要打开 JavaScript 才能使用。</p></noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
