@@ -30,5 +30,27 @@ print(f'已写好 {len(out)} 个字；目标 {len(target)} 个，还差 {len(mis
 if missing: print('还没写的：' + ''.join(missing))
 extra = [c for c in seen if c not in target]
 if extra: print('目标表以外的字：' + ''.join(extra))
+
+# ---- English explanations: data/src_en/*.json -> data/chars_en.json ----
+# 格式：{"c":"猫","ex":"...","w":["kitten","kitty","panda"],"s":"英文翻译","st":"英文小故事"}
+# 英文里提到汉字没关系（朗读时会自动换成普通话声音），但不要写拼音，英文声音念不好。
+en_out, en_seen = [], set()
+zh = {d['c']: d for d in out}
+for f in sorted(glob.glob(os.path.join(ROOT, 'data/src_en/*.json'))):
+    for d in json.load(open(f, encoding='utf-8')):
+        c = d.get('c', ''); where = f'{os.path.basename(f)} {c}'
+        if c not in zh: problems.append(f'{where}: 中文字库里没有这个字'); continue
+        if c in en_seen: problems.append(f'{where}: 重复'); continue
+        for k in ('ex', 'w', 's', 'st'):
+            if not d.get(k): problems.append(f'{where}: 缺少 {k}')
+        if len(d.get('w', [])) != 3: problems.append(f'{where}: 词语解释不是 3 个')
+        for k in ('ex', 's', 'st'):
+            if TONE.search(d.get(k, '')): problems.append(f'{where}: {k} 里有拼音，英文声音念不好')
+        en_seen.add(c); en_out.append(d)
+if en_out:
+    json.dump(en_out, open(os.path.join(ROOT, 'data/chars_en.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    print(f'英文讲解：已写好 {len(en_out)} 个字，还差 {len(out) - len(en_out)} 个')
+    miss = [c for c in zh if c not in en_seen]
+    if miss: print('还没写英文的：' + ''.join(miss))
 for p in problems: print('⚠', p)
 sys.exit(1 if problems else 0)

@@ -38,13 +38,34 @@ def sapi(py):
     return f'{out} {tone}'
 
 
-def ssml(parts, voice, style, rate):
-    body = ''.join(p if isinstance(p, Raw) else escape(p) for p in parts)
-    inner = f'<prosody rate="{rate}">{body}</prosody>'
-    if style:
-        inner = f'<mstts:express-as style="{style}">{inner}</mstts:express-as>'
+def ssml_segments(segments, opts):
+    """segments: [(lang, [parts...]), ...] -> one SSML document; each language gets its own voice."""
+    xml = ''
+    for lang, parts in segments:
+        voice, style = (opts.voice, opts.style) if lang == 'zh' else (opts.en_voice, opts.en_style)
+        body = ''.join(p if isinstance(p, Raw) else escape(p) for p in parts)
+        inner = f'<prosody rate="{opts.rate}">{body}</prosody>'
+        if style:
+            inner = f'<mstts:express-as style="{style}">{inner}</mstts:express-as>'
+        xml += f'<voice name="{voice}">{inner}</voice>'
     return ('<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xmlns:mstts="https://www.w3.org/2001/mstts" xml:lang="zh-CN">'
-            f'<voice name="{voice}">{inner}</voice></speak>')
+            + xml + '</speak>')
+
+
+def split_en(text):
+    """English text may mention Chinese characters; read those with the Mandarin voice."""
+    segs = []
+    for m in re.finditer(r'([\u3400-\u9fff]+)|([^\u3400-\u9fff]+)', text):
+        t = m.group(0)
+        lang = 'zh' if m.group(1) else 'en'
+        if not t.strip(): continue
+        if segs and segs[-1][0] == lang: segs[-1][1].append(t)
+        else: segs.append((lang, [t]))
+    return segs
+
+
+def strip_tags(parts):
+    return [re.sub('<[^>]+>', '', p) if isinstance(p, Raw) else p for p in parts]
 
 
 class Raw(str):
@@ -90,6 +111,21 @@ def lines_for(x):
     return out
 
 
+def en_lines(x, e, use_phoneme):
+    """English-mode audio. Chinese words/sentences reuse the Mandarin files (w0..w2, s)."""
+    c, gloss = x['c'], x['en'].split('·')[0].strip()
+    tag = Raw(f'<phoneme alphabet="sapi" ph="{sapi(x["py"])}">{escape(c)}</phoneme>') if use_phoneme else c
+    out = {
+        'en_name': [('en', ['This character is']), ('zh', [tag]), ('en', [f'It means {gloss}.'])],
+        'en_q': [('en', ['Can you find']), ('zh', [tag]), ('en', [f'It means {gloss}.'])],
+    }
+    if e:
+        out['en_ex'] = split_en(e['ex']); out['en_s'] = split_en(e['s']); out['en_st'] = split_en(e['st'])
+        for i, w in enumerate(e['w']):
+            out[f'en_w{i}'] = split_en(w)
+    return out
+
+
 def write_manifest():
     chars, common = {}, []
     for d in sorted(os.listdir(AUDIO)):
@@ -104,8 +140,11 @@ def write_manifest():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--voice', default='zh-CN-XiaoxiaoNeural')
-    ap.add_argument('--style', default='cheerful', help='语气，比如 cheerful / gentle / affectionate；留空不用')
+    ap.add_argument('--lang', default='both', choices=['zh', 'en', 'both'], help='生成中文版、英文版还是两个都要（英文版也要用到中文的词语和句子录音）')
+    ap.add_argument('--voice', default='zh-CN-XiaoxiaoNeural', help='普通话声音')
+    ap.add_argument('--style', default='cheerful', help='普通话语气，比如 cheerful / gentle / affectionate；留空不用')
+    ap.add_argument('--en-voice', default='en-US-JennyNeural', help='英文声音，比如 en-US-AnaNeural（童声）、en-US-AvaNeural')
+    ap.add_argument('--en-style', default='cheerful', help='英文语气；留空不用（不是每个声音都支持）')
     ap.add_argument('--rate', default='-10%')
     ap.add_argument('--only', default='', help='只生成这些字')
     ap.add_argument('--force', action='store_true', help='已经有的文件也重新生成')
@@ -118,29 +157,40 @@ def main():
     key, region = os.environ.get('AZURE_SPEECH_KEY'), os.environ.get('AZURE_SPEECH_REGION')
     if not key or not region:
         sys.exit('请先设置 AZURE_SPEECH_KEY 和 AZURE_SPEECH_REGION 环境变量（见文件开头的说明）')
-    chars = json.load(open(os.path.join(ROOT, 'data/chars.json'), encoding='utf-8'))
-    phrases = json.load(open(os.path.join(ROOT, 'data/phrases.json'), encoding='utf-8'))
-    jobs = []
+    load = lambda f: json.load(open(os.path.join(ROOT, f), encoding='utf-8'))
+    chars = load('data/chars.json')
+    en_map = {e['c']: e for e in load('data/chars_en.json')} if os.path.exists(os.path.join(ROOT, 'data/chars_en.json')) else {}
+    zh_on, en_on = a.lang in ('zh', 'both'), a.lang in ('en', 'both')
+    jobs = []  # (path, [(lang, parts), ...])
     if not a.only:
-        for k, t in phrases.items():
-            jobs.append((os.path.join(AUDIO, 'common', k + '.mp3'), [t]))
+        if zh_on:
+            for k, t in load('data/phrases.json').items():
+                jobs.append((os.path.join(AUDIO, 'common', k + '.mp3'), [('zh', [t])]))
+        if en_on:
+            for k, t in load('data/phrases_en.json').items():
+                jobs.append((os.path.join(AUDIO, 'common', 'en_' + k + '.mp3'), split_en(t)))
     for x in chars:
         if a.only and x['c'] not in a.only: continue
         d = os.path.join(AUDIO, format(ord(x['c']), 'x'))
         for k, t in lines_for(x).items():
+            if not zh_on and k not in ('s', 'w0', 'w1', 'w2'): continue  # English mode still reads these in Mandarin
             parts = char_ssml_parts(t, x['c'], x['py'], not a.no_phoneme and k in ('name', 'q'))
-            jobs.append((os.path.join(d, k + '.mp3'), parts))
+            jobs.append((os.path.join(d, k + '.mp3'), [('zh', parts)]))
+        if en_on:
+            for k, segs in en_lines(x, en_map.get(x['c']), not a.no_phoneme).items():
+                jobs.append((os.path.join(d, k + '.mp3'), segs))
     todo = [j for j in jobs if a.force or not os.path.exists(j[0])]
     print(f'共 {len(jobs)} 段，需要生成 {len(todo)} 段')
-    for i, (path, parts) in enumerate(todo, 1):
+    for i, (path, segs) in enumerate(todo, 1):
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        body = [p if isinstance(p, Raw) else escape(p) for p in parts]
-        xml = ssml([Raw(''.join(body))], a.voice, a.style, a.rate)
         try:
-            data = synth(key, region, xml)
+            data = synth(key, region, ssml_segments(segs, a))
         except RuntimeError as e:
-            if any(isinstance(p, Raw) for p in parts):  # 拼音标注出错时，退回不标注
-                data = synth(key, region, ssml([Raw(escape(''.join(str(p) if not isinstance(p, Raw) else re.sub('<[^>]+>', '', p) for p in parts)))], a.voice, a.style, a.rate))
+            if any(isinstance(p, Raw) for _, parts in segs for p in parts):  # 拼音标注出错时，退回不标注
+                try:
+                    data = synth(key, region, ssml_segments([(l, strip_tags(p)) for l, p in segs], a))
+                except RuntimeError as e2:
+                    print('✗', path, e2); continue
             else:
                 print('✗', path, e); continue
         open(path, 'wb').write(data)

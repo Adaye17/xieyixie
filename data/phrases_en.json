@@ -1,0 +1,11 @@
+{
+  "ask": "Which one looks like the one in your book?",
+  "unknown": "Hmm, I don't know this one yet. Ask a grown-up to help!",
+  "great": "Great job!",
+  "right": "That's right!",
+  "retry": "Try again!",
+  "trace": "Let's trace it together.",
+  "nocontent": "This character's story is still being written. Let's see how to write it!",
+  "start": "Write a character on the board!",
+  "test": "The little cat is napping on the sofa."
+}
